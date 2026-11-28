@@ -320,39 +320,22 @@ RepoLens/
 
 <img width="1917" height="907" alt="image" src="https://github.com/user-attachments/assets/6c87c628-406d-4380-87c5-e058b8b8112a" />
 
+<img width="1850" height="957" alt="image" src="https://github.com/user-attachments/assets/503b6cca-a016-4e77-952a-0c5fe8f63dcc" />
 
+<img width="1822" height="955" alt="image" src="https://github.com/user-attachments/assets/48c2077a-d255-474a-9c76-1badcb346355" />
 
-```text
-[INSERT_NEW_PROJECT_PAGE_SCREENSHOT]
-```
+<img width="1843" height="881" alt="image" src="https://github.com/user-attachments/assets/f392ee7e-0d67-4b4a-a46e-81cf5e7a47a1" />
 
-```text
-[INSERT_PROJECT_OVERVIEW_PAGE_SCREENSHOT]
-```
+<img width="1847" height="892" alt="image" src="https://github.com/user-attachments/assets/0a218f69-fe31-43db-964e-91ae26ee15c3" />
 
-```text
-[INSERT_PROJECT_PROGRESS_PAGE_SCREENSHOT]
-```
+<img width="1828" height="955" alt="image" src="https://github.com/user-attachments/assets/4edb90be-e13c-40a9-ac44-28b9258a7ecf" />
 
-```text
-[INSERT_PROJECT_REPORT_PAGE_SCREENSHOT]
-```
+<img width="1838" height="961" alt="image" src="https://github.com/user-attachments/assets/badaf3e8-6d72-44e3-927c-8e78367809c6" />
 
-```text
-[INSERT_PROJECT_ISSUES_PAGE_SCREENSHOT]
-```
+<img width="1846" height="887" alt="image" src="https://github.com/user-attachments/assets/ef3a6ca3-d725-442f-a56d-6aff5c30e918" />
 
-```text
-[INSERT_PROJECT_CHAT_PAGE_SCREENSHOT]
-```
+<img width="1827" height="962" alt="image" src="https://github.com/user-attachments/assets/e896a2f8-85b3-4310-a46f-700166fbace4" />
 
-```text
-[INSERT_PROJECT_EXPLORER_PAGE_SCREENSHOT]
-```
-
-```text
-[INSERT_SETTINGS_PAGE_SCREENSHOT]
-```
 
 ---
 
