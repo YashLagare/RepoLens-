@@ -33,12 +33,7 @@ Engineering teams, technical leads, and code reviewers frequently spend hours na
 - **Tiered SaaS Architecture**: Includes Stripe Checkout, Customer Portal, and plan quota enforcement.
 
 ---
-
-```text
 <img width="1897" height="900" alt="Screenshot 2026-11-28 110739" src="https://github.com/user-attachments/assets/ad4615df-d6b3-4cc1-a8ca-5b9fb8e5a4db" />
-
-
-```
 
 ---
 
