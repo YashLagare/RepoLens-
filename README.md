@@ -316,17 +316,11 @@ RepoLens/
 
 ## 7 UI Screenshots
 
-```text
-[INSERT_HOME_PAGE_SCREENSHOT]
-```
+<img width="1897" height="900" alt="Screenshot 2026-11-28 110739" src="https://github.com/user-attachments/assets/0ea30d49-6022-4c1a-8a43-2c9b25fab251" />
 
-```text
-[INSERT_LOGIN_PAGE_SCREENSHOT]
-```
+<img width="1917" height="907" alt="image" src="https://github.com/user-attachments/assets/6c87c628-406d-4380-87c5-e058b8b8112a" />
 
-```text
-[INSERT_DASHBOARD_SCREENSHOT]
-```
+
 
 ```text
 [INSERT_NEW_PROJECT_PAGE_SCREENSHOT]
