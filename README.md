@@ -13,7 +13,7 @@
 | **Architectural Model** | Full-Stack Next.js Application (Server Actions + Route Handlers + RAG Engine) |
 | **Primary Languages** | TypeScript, JavaScript, SQL |
 | **Target Runtime** | Node.js 20+ |
-| **Last Updated** | October 2026 |
+| **Last Updated** | November 2026 |
 
 ---
 
@@ -27,7 +27,7 @@ Engineering teams, technical leads, and code reviewers frequently spend hours na
 - **Developers**: Interactively exploring code with line-grounded conversational AI.
 
 ### Business Value
-- **Automated Repository Analysis**: Automates repository ingestion, AST-based chunking, local vector embedding, and health report generation.
+- **Automated Repository Analysis**: Automates repository ingestion, AST-based chunking (with pure-JavaScript syntax fallback), cloud vector embedding, and health report generation.
 - **Grounded AI Retrieval (RAG)**: Reduces unsupported AI responses by grounding answers in retrieved repository code chunks and providing file and line references for verification.
 - **Multi-Source Ingestion**: Supports direct GitHub repository imports (via OAuth token authorization) and ZIP archive uploads.
 - **Tiered SaaS Architecture**: Includes Stripe Checkout, Customer Portal, and plan quota enforcement.
@@ -87,8 +87,8 @@ Provide automated static analysis, structural code chunking, and contextual conv
 - Streaming conversational assistant with metadata-linked source citations.
 
 ### Primary Modules
-1. **Ingestion & Extraction Engine**: GitHub API zipball streaming and JSZip decompression with size constraints.
-2. **Parser & Chunking Pipeline**: Tree-sitter-based structural AST parsing, priority file scoring (`scoreChunkPriority`), and a 32-chunk high-signal budget prioritized for fast serverless execution.
+1. **Ingestion & Extraction Engine**: GitHub API zipball streaming and concurrent in-memory JSZip decompression with size constraints.
+2. **Parser & Chunking Pipeline**: Tree-sitter structural AST parsing with safe dynamic loading and a pure-JavaScript syntax-aware fallback (`chunkSourceFileViaSyntax`), priority file scoring (`scoreChunkPriority`), and a 32-chunk high-signal budget prioritized for fast serverless execution.
 3. **Vector & RAG Subsystem**: Cloud embedding pipeline (OpenRouter `text-embedding-3-small`, 384-dim; local MiniLM fallback) with PostgreSQL vector distance querying (`<=>`). Client-side analysis fires exactly once on mount via a stable `stateRef` mirror, preventing stale-closure bugs across poll ticks.
 4. **Health Review Engine**: Deterministic static metric extraction combined with structured LLM review via OpenRouter (`meta-llama/llama-3.3-70b-instruct`) with high-signal chunk budget optimization.
 5. **Staged Analysis & Timeout Watchdog**: Resumable 2-stage pipeline (`stage=knowledge` -> `stage=report`) with automated client orchestration, active batch heartbeats, in-memory repository caching, and one-click resumption.
@@ -130,9 +130,9 @@ Provide automated static analysis, structural code chunking, and contextual conv
 |---|---|---|
 | **LLM Inference** | OpenRouter (via `@openrouter/ai-sdk-provider`) | High-capacity LLM inference (`meta-llama/llama-3.3-70b-instruct`) |
 | **AI Framework** | Vercel AI SDK (`ai`, `@ai-sdk/react`) | Structured object generation and streaming UI responses |
-| **Embeddings** | `@xenova/transformers` (`all-MiniLM-L6-v2`) | Local 384-dimensional vector embeddings with tensor inference |
-| **Parsing** | Tree-sitter (`tree-sitter-javascript`, `tree-sitter-typescript`) | Concrete syntax tree parsing and code block boundary extraction |
-| **Archive Ingestion** | JSZip | In-memory ZIP archive decompression |
+| **Embeddings** | OpenRouter (`text-embedding-3-small`) / `@xenova/transformers` (`all-MiniLM-L6-v2`) | Cloud-first 384-dimensional vector embeddings with local MiniLM fallback |
+| **Parsing** | Tree-sitter (`tree-sitter-javascript`, `tree-sitter-typescript`) & Pure-JS Syntax Chunker | Concrete syntax tree parsing and code block boundary extraction with fallback |
+| **Archive Ingestion** | JSZip | Concurrent in-memory ZIP archive decompression |
 
 ### Authentication & Billing
 | Layer | Technology | Purpose |
@@ -171,7 +171,7 @@ The application is structured as a full-stack Next.js system. Analysis is execut
 |                                                                                                  |
 |  +------------------------+  +--------------------------+  +----------------------------------+  |
 |  |   Auth.js (v5 Beta)    |  |   Server Action Layer    |  |     API Route Handlers           |  |
-|  |  - Google / GitHub OAut|  |  - Project CRUD / Retry  |  |  - /api/chat (RAG Stream)        |  |
+|  |  - Google / GitHub Auth|  |  - Project CRUD / Retry  |  |  - /api/chat (RAG Stream)        |  |
 |  |  - Credentials / JWT   |  |  - Stripe Portal Actions |  |  - /api/projects/:id/analyze     |  |
 |  |  - AES-256-GCM Tokens  |  |  - ZIP Upload Actions    |  |  - /api/billing/webhook          |  |
 |  +-----------+------------+  +------------+-------------+  +----------------+-----------------+  |
@@ -181,10 +181,10 @@ The application is structured as a full-stack Next.js system. Analysis is execut
 |                                           v                                                      |
 |                       +---------------------------------------+                                  |
 |                       |       Analysis & Pipeline Core        |                                  |
-|                       |  - Tree-sitter JS/TS Parser           |                                  |
-|                       |  - JSZip Archive Extraction           |                                  |
-|                       |  - MiniLM Embedder (@xenova)          |                                  |
-|                       |  - OpenRouter LLM Driver              |                                  |
+|                       |  - Tree-sitter + Pure-JS Syntax Chunker|                                 |
+|                       |  - Concurrent JSZip Extraction        |                                  |
+|                       |  - OpenRouter / MiniLM Embedder       |                                  |
+|                       |  - OpenRouter LLM Review Driver       |                                  |
 |                       +-------------------+-------------------+                                  |
 +-------------------------------------------|------------------------------------------------------+
                                             |
@@ -195,7 +195,7 @@ The application is structured as a full-stack Next.js system. Analysis is execut
 |     External Cloud Services       |     |   PostgreSQL Database (Neon/pg)   |
 |                                   |     |                                   |
 |  +-----------------------------+  |     |  +-----------------------------+  |
-|  | OpenRouter API (Inference)  |  |     |  | Users, Accounts, Sessions   |  |
+|  | OpenRouter API (LLM+Embed)  |  |     |  | Users, Accounts, Sessions   |  |
 |  +-----------------------------+  |     |  +-----------------------------+  |
 |  | GitHub API (Zipball Stream) |  |     |  | Projects & Reports (JSON)   |  |
 |  +-----------------------------+  |     |  +-----------------------------+  |
@@ -210,6 +210,7 @@ The application is structured as a full-stack Next.js system. Analysis is execut
 
 ```text
 RepoLens/
+├── e2e/                         # Playwright end-to-end smoke tests
 ├── prisma/
 │   └── schema.prisma            # Prisma schema with pgvector and relation definitions
 ├── public/                      # Static assets, banner images, icons
@@ -233,10 +234,10 @@ RepoLens/
 │   │   │   ├── chat/            # Streaming RAG chat endpoint
 │   │   │   ├── explorer/        # Code viewer and file explainer endpoints
 │   │   │   ├── github/          # GitHub OAuth connect and callback handlers
-│   │   │   └── projects/        # Project analysis trigger endpoint
+│   │   │   └── projects/        # Project deletion, analysis, and status polling endpoints
 │   │   ├── globals.css          # Design tokens, CSS variables, typography
-│   │   └── layout.tsx           # Root HTML layout with theme providers
-│   ├── components/              # UI components (billing, chat, dashboard, ui)
+│   │   └── layout.tsx           # Root HTML layout with theme providers & variable fonts
+│   ├── components/              # UI components (app, auth, billing, projects, ui)
 │   ├── generated/               # Generated Prisma client output
 │   ├── lib/
 │   │   ├── actions/             # Next.js Server Actions (auth, analysis, billing, github)
@@ -252,9 +253,11 @@ RepoLens/
 │   │   ├── limits.ts            # System constraints (file size, analysis limits)
 │   │   ├── rate-limit.ts        # Chat rate limiting logic
 │   │   └── utils.ts             # Styling and class merging utilities
+│   ├── proxy.ts                 # NextAuth route protection proxy
 │   └── types/                   # Shared TypeScript interfaces
 ├── .env.example                 # Documented environment variable template
 ├── package.json                 # Package definitions and script commands
+├── playwright.config.ts         # Playwright test configuration
 ├── prisma.config.ts             # Prisma configuration
 ├── tsconfig.json                # TypeScript compiler configuration
 └── vitest.config.ts             # Vitest test runner configuration
@@ -270,8 +273,8 @@ RepoLens/
 - **Path Filtering**: Filters non-source files and excluded directories (`node_modules`, `.git`, `dist`, `build`, `.next`, lockfiles). Only `.js`, `.jsx`, `.ts`, and `.tsx` files are indexed.
 - **Framework Detection**: Inspects file paths and `package.json` to detect frameworks (Next.js, React, Express, Vue, Svelte, Nuxt, Astro, NestJS).
 
-### 2. AST-Aware Code Chunking & Local Embeddings
-- **Syntax Parsing**: Uses Tree-sitter (`tree-sitter-javascript`, `tree-sitter-typescript`) to parse ASTs and split source code along logical declarations (functions, classes, methods, type aliases, exports).
+### 2. AST-Aware Code Chunking & Cloud Embeddings
+- **Syntax Parsing**: Uses Tree-sitter (`tree-sitter-javascript`, `tree-sitter-typescript`) with safe dynamic loading and a pure-JavaScript syntax-aware fallback (`chunkSourceFileViaSyntax`) to split source code along logical declarations (functions, classes, methods, type aliases, exports) without risk of serverless container crashes.
 - **Architectural Prioritization**: Scores files via `scoreChunkPriority` to prioritize core application logic (`src/app/`, `components/`, `lib/`, `api/`) over config and utility files within a 32-chunk high-signal budget per project.
 - **Chunk Sizing**: Targets 200–400 tokens per chunk with fallback linear splitting for oversized files and merging for small adjacent nodes.
 - **Cloud-First Embedding**: Generates 384-dimensional vector embeddings via OpenRouter (`openai/text-embedding-3-small`) in ~300 ms, with `@xenova/transformers` (all-MiniLM-L6-v2) as a local in-process fallback for environments without an API key.
@@ -283,9 +286,9 @@ RepoLens/
   - Scans for regex-based secret patterns (API keys, JWT secret literals, AWS access keys).
   - Computes approximate test coverage by matching test file names to source paths.
 - **Structured LLM Review**:
-  - Samples up to 24 prioritized code chunks and sends them to OpenRouter (`meta-llama/llama-3.3-70b-instruct`) via `generateObject` with a strict Zod schema for architecture, security, and performance findings.
+  - Samples up to 16 prioritized code chunks (capped at 1,800 characters per snippet) and sends them to OpenRouter (`meta-llama/llama-3.3-70b-instruct`) via `generateObject` with a strict Zod schema for architecture, security, and performance findings.
 - **Score Calculation**:
-  - Computes category scores (0–100) by subtracting severity penalties (`critical: 18`, `high: 10`, `medium: 4`, `low: 1`) from category baselines.
+  - Computes category scores (0–100) by subtracting severity penalties (`critical: 20`, `high: 12`, `medium: 6`, `low: 2`) from category baselines.
   - Computes overall health score as the arithmetic mean of the five category scores.
 
 ### 4. Grounded Conversational AI (RAG)
@@ -296,7 +299,7 @@ RepoLens/
 ### 5. Interactive Code Explorer
 - **File Navigation**: Displays project file tree hierarchy.
 - **Code Viewer**: Renders source files with syntax highlighting.
-- **Inline Explanations**: Generates structured file summaries, key functions, dependencies, and potential issues for individual files.
+- **Inline Explanations**: Interactive AI code explainer powered by OpenRouter for answering contextual questions about individual source files.
 
 ### 6. Subscription & Quota Enforcement
 - **Plan Limits**:
@@ -566,7 +569,9 @@ Authentication is powered by Auth.js (NextAuth v5 beta) configured with JWT sess
 | `GET` | `/api/explorer/file` | Yes | Retrieves file content from project storage |
 | `GET` | `/api/github/connect` | Yes | Initiates GitHub OAuth authorization flow |
 | `GET` | `/api/github/callback` | Yes | Handles GitHub OAuth callback and stores encrypted token |
-| `POST` | `/api/projects/[id]/analyze` | Yes | Runs complete analysis pipeline for a project |
+| `POST` | `/api/projects/[id]/analyze` | Yes | Runs complete staged analysis pipeline (`?stage=knowledge` / `?stage=report`) |
+| `GET` | `/api/projects/[id]/status` | Yes | Lightweight polling endpoint for live analysis progress and stall watchdog |
+| `DELETE` | `/api/projects/[id]` | Yes | Cascades project, code chunks, report, and stored file deletion |
 | `POST` | `/api/billing/webhook` | No (Stripe Signature) | Stripe webhook event handler |
 
 ---
@@ -595,20 +600,79 @@ Authentication is powered by Auth.js (NextAuth v5 beta) configured with JWT sess
   ```json
   {
     "projectId": "string",
-    "filePath": "src/lib/auth.ts"
+    "filePath": "src/lib/auth.ts",
+    "question": "Explain what this file does"
   }
   ```
 - **Response**:
   ```json
   {
-    "summary": "String",
-    "keyFunctions": ["auth", "signIn"],
-    "dependencies": ["@auth/prisma-adapter"],
-    "potentialIssues": []
+    "answer": "String explaining the source code",
+    "filePath": "src/lib/auth.ts"
   }
   ```
+- **Error Responses**: `401 Unauthorized`, `400 Bad Request`, `404 Project or file not found`, `429 Rate limit exceeded`.
 
-#### 3. Stripe Webhook Handler
+#### 3. Staged Analysis Pipeline
+- **Endpoint**: `POST /api/projects/[id]/analyze`
+- **Authentication**: Required (`auth()`)
+- **Query Parameters**:
+  - `stage`: `"knowledge"` (chunking & embeddings) | `"report"` (metrics & LLM review) | `"auto"`
+  - `force`: `true` | `false` (bypasses recent activity check)
+- **Response**:
+  ```json
+  {
+    "ok": true,
+    "stage": "knowledge",
+    "status": "processing",
+    "progressStep": "Code knowledge ready",
+    "progressPercent": 75
+  }
+  ```
+- **Error Responses**: `401 Unauthorized`, `404 Project not found`, `500 Server error with detailed message`.
+
+#### 4. Project Analysis Status
+- **Endpoint**: `GET /api/projects/[id]/status`
+- **Authentication**: Required (`auth()`)
+- **Response**:
+  ```json
+  {
+    "id": "c59e5992-aa36-4140-9797-5f6d81230514",
+    "name": "owner/repo",
+    "status": "processing",
+    "progressStep": "Generating embeddings",
+    "progressPercent": 65,
+    "errorMessage": null,
+    "framework": "React",
+    "fileCount": 146,
+    "report": null,
+    "isStalled": false,
+    "chunksReady": false
+  }
+  ```
+- **Error Responses**: `401 Unauthorized`, `404 Project not found`.
+
+#### 5. Project Deletion
+- **Endpoint**: `DELETE /api/projects/[id]`
+- **Authentication**: Required (`auth()`)
+- **Behavior**: Relational transaction cascade deleting all `CodeChunk` records, `Report` record, `Project` record, and temporary extracted storage files.
+- **Response**: `200 { "ok": true }`
+- **Error Responses**: `401 Unauthorized`, `400 Missing project id`, `404 Project not found`, `500 Failed to delete project`.
+
+#### 6. File Content Retrieval
+- **Endpoint**: `GET /api/explorer/file?projectId=:id&file=:relativePath`
+- **Authentication**: Required (`auth()`)
+- **Response**:
+  ```json
+  {
+    "relativePath": "src/lib/auth.ts",
+    "content": "...",
+    "sizeBytes": 2048
+  }
+  ```
+- **Error Responses**: `401 Unauthorized`, `400 Missing query parameters`, `404 File not found`.
+
+#### 7. Stripe Webhook Handler
 - **Endpoint**: `POST /api/billing/webhook`
 - **Authentication**: Verified via `stripe-signature` header and `STRIPE_WEBHOOK_SECRET`
 - **Handled Events**:
@@ -624,11 +688,11 @@ Authentication is powered by Auth.js (NextAuth v5 beta) configured with JWT sess
 
 | Service | Purpose | Implementation Detail |
 |---|---|---|
-| **PostgreSQL (Neon)** | Database & Vector Store | Connected via `@prisma/adapter-pg` using pg connection pool with `vector` extension. |
-| **OpenRouter Cloud** | LLM Inference | `@openrouter/ai-sdk-provider` using `meta-llama/llama-3.3-70b-instruct` for health review and chat. |
+| **PostgreSQL (Neon)** | Database & Vector Store | Connected via `@prisma/adapter-pg` using pg connection pool with `vector` extension (`vector(384)`). |
+| **OpenRouter Cloud** | LLM Inference & Cloud Embeddings | `@openrouter/ai-sdk-provider` using `meta-llama/llama-3.3-70b-instruct` for health review and chat; OpenRouter REST API (`text-embedding-3-small`, 384-dim) for fast cloud vector embeddings. |
 | **Google Cloud OAuth** | User Authentication | Configured in Auth.js Google Provider. |
 | **GitHub REST API** | Authentication & Repo Ingestion | OAuth flow and authenticated zipball archive streaming (`https://api.github.com/repos/{owner}/{repo}/zipball`). |
-| **Stripe** | Subscription Billing | Node SDK for checkout sessions, portal sessions, and webhook processing. |
+| **Stripe** | Subscription Billing | Node SDK for checkout sessions, customer billing portal, and signature-verified webhook processing. |
 
 ---
 
@@ -636,20 +700,26 @@ Authentication is powered by Auth.js (NextAuth v5 beta) configured with JWT sess
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `DATABASE_URL` | Yes | PostgreSQL connection string (prefer session pooler with `?sslmode=require`) |
-| `AUTH_SECRET` | Yes | 32-byte secret for session signing and AES token encryption |
-| `AUTH_URL` | Yes | Canonical application base URL (`http://localhost:3000` locally) |
-| `GOOGLE_CLIENT_ID` | Optional | Google OAuth Client ID |
-| `GOOGLE_CLIENT_SECRET` | Optional | Google OAuth Client Secret |
-| `GITHUB_CLIENT_ID` | Optional | GitHub OAuth Application Client ID |
-| `GITHUB_CLIENT_SECRET` | Optional | GitHub OAuth Application Client Secret |
-| `OPENROUTER_API_KEY` | Yes | Primary API key for high-throughput LLM analysis and chat |
+| `DATABASE_URL` | Yes | PostgreSQL connection string (prefer pooled connection string with `?sslmode=require`) |
+| `AUTH_SECRET` | Yes | 32-byte secret for JWT session signing and AES-256-GCM token encryption |
+| `AUTH_URL` | Yes | Canonical application base URL (`http://localhost:3000` locally, production domain on Vercel) |
+| `NEXT_PUBLIC_APP_URL` | Optional | Fallback base URL for Stripe redirect callbacks if `AUTH_URL` is unset |
+| `GOOGLE_CLIENT_ID` | Optional | Google OAuth 2.0 Client ID |
+| `GOOGLE_CLIENT_SECRET` | Optional | Google OAuth 2.0 Client Secret |
+| `GITHUB_CLIENT_ID` | Optional | GitHub OAuth App Client ID |
+| `GITHUB_CLIENT_SECRET` | Optional | GitHub OAuth App Client Secret |
+| `OPENROUTER_API_KEY` | Yes | API key for OpenRouter LLM inference and cloud vector embeddings |
 | `OPENROUTER_MODEL` | No | OpenRouter model override (Default: `meta-llama/llama-3.3-70b-instruct`) |
-| `OPENROUTER_STRUCTURED_MODEL` | No | OpenRouter structured model override (Default: `meta-llama/llama-3.3-70b-instruct`) |
+| `OPENROUTER_STRUCTURED_MODEL` | No | OpenRouter structured JSON model override (Default: `meta-llama/llama-3.3-70b-instruct`) |
 | `STRIPE_SECRET_KEY` | Optional | Stripe Secret API Key |
-| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Optional | Stripe Publishable Key for checkout |
-| `STRIPE_PRICE_PREMIUM` | Optional | Stripe Recurring Price ID for Premium plan |
-| `STRIPE_WEBHOOK_SECRET`| Optional | Stripe Webhook signing secret |
+| `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | Optional | Stripe Publishable Key for checkout flow |
+| `STRIPE_PRICE_PREMIUM` | Optional | Stripe Recurring Price ID for Premium plan (supports legacy alias `STRIPE_PRICE_PRO_MONTHLY`) |
+| `STRIPE_WEBHOOK_SECRET` | Optional | Stripe Webhook signature verification secret |
+| `PLAN_FREE_ANALYSES_PER_DAY` | Optional | Override daily analysis quota for Free tier (Default: `5`) |
+| `PLAN_FREE_MAX_PROJECTS` | Optional | Override maximum saved projects for Free tier (Default: `5`) |
+| `PLAN_FREE_CHAT_PER_HOUR` | Optional | Override hourly chat rate limit for Free tier (Default: `20`) |
+| `PLAN_PREMIUM_ANALYSES_PER_DAY` | Optional | Override daily analysis quota for Premium tier (Default: `50`) |
+| `PLAN_PREMIUM_CHAT_PER_HOUR` | Optional | Override hourly chat rate limit for Premium tier (Default: `200`) |
 
 ---
 
@@ -657,19 +727,19 @@ Authentication is powered by Auth.js (NextAuth v5 beta) configured with JWT sess
 
 | Package | Purpose |
 |---|---|
-| `next` | Core App Router framework, SSR, Server Actions, and API routes |
+| `next` | Core App Router framework, SSR, Server Actions, Turbopack, and API routes |
 | `react` / `react-dom` | React 19 UI component tree |
 | `@openrouter/ai-sdk-provider` | OpenRouter provider integration for Vercel AI SDK |
 | `ai` | Vercel AI SDK for model abstraction and streaming UI responses |
-| `@prisma/client` & `prisma` | Database schema modeling and ORM queries |
+| `@prisma/client` & `prisma` | Database schema modeling, migrations, and ORM queries |
 | `@prisma/adapter-pg` & `pg` | PostgreSQL driver adapter with connection pooling |
-| `next-auth` (`@auth/prisma-adapter`) | Authentication and session persistence |
-| `@xenova/transformers` | Local Node.js pipeline for MiniLM embeddings |
-| `tree-sitter`, `tree-sitter-javascript`, `tree-sitter-typescript` | Syntax parsing for code-aware chunking |
-| `jszip` | In-memory ZIP archive decompression |
-| `stripe` | Payment processing, checkout, and webhook verification |
+| `next-auth` (`@auth/prisma-adapter`) | Authentication and session persistence (Auth.js v5 beta) |
+| `@xenova/transformers` | Dynamic fallback local pipeline for MiniLM-L6-v2 embeddings when cloud embeddings are offline |
+| `tree-sitter`, `tree-sitter-javascript`, `tree-sitter-typescript` | AST syntax parsing with safe lazy loading and pure-JS regex/line fallback |
+| `jszip` | Concurrent in-memory ZIP archive decompression (`Promise.all`) |
+| `stripe` | Payment processing, checkout sessions, customer portal, and webhook verification |
 | `bcryptjs` | Password hashing for local credentials |
-| `zod` | Runtime schema validation |
+| `zod` | Runtime schema validation for forms, API bodies, and LLM structured outputs |
 
 ---
 
@@ -722,9 +792,10 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
 |   +------------------------------------------------------------------+   |
 |   |                  Next.js App Router Runtime                      |   |
 |   |                                                                  |   |
-|   |  - Static Assets & SSR Pages                                     |   |
-|   |  - Serverless Route Handlers (/api/chat, /api/billing/webhook)   |   |
-|   |  - Local MiniLM Embeddings (@xenova/transformers via WASM)       |   |
+|   |  - Static Assets & SSR Pages (Next.js 16 / React 19)             |   |
+|   |  - Serverless Route Handlers & Server Actions                    |   |
+|   |  - Dynamic Tree-sitter Parser + Pure-JS Syntax Fallback          |   |
+|   |  - Cloud OpenRouter Embeddings with Local MiniLM Fallback        |   |
 |   +---------------------------------+--------------------------------+   |
 +-------------------------------------|------------------------------------+
                                       |
@@ -732,10 +803,12 @@ Open [http://localhost:3000](http://localhost:3000) in your browser.
                  |                                         |
                  v                                         v
 +----------------------------------+     +----------------------------------+
-|      Neon Serverless Postgres    |     |        OpenRouter Cloud LLM      |
-|  - Relational Models             |     |  - High-Capacity Inference       |
-|  - pgvector Cosine Query (<=>)   |     |  - Llama 3.3 70B                 |
-+----------------------------------+     +----------------------------------+
+|      Neon Serverless Postgres    |     |      OpenRouter AI Platform      |
+|  - Relational Models             |     |  - High-Capacity LLM Inference   |
+|  - pgvector Cosine Query (<=>)   |     |    (Llama 3.3 70B Instruct)      |
+|  - vector(384) Embeddings        |     |  - Fast Cloud Embeddings         |
++----------------------------------+     |    (text-embedding-3-small)      |
+                                         +----------------------------------+
 ```
 
 ---
@@ -749,10 +822,11 @@ User / Webhook Trigger (/projects/:id/progress)
        |
        +===> Stage 1: POST /api/projects/:id/analyze?stage=knowledge
        |        |
-       |        +---> Memory File Cache / GitHub Zipball Decompression
-       |        +---> Tree-sitter AST Structural Chunking & Priority Scoring
-       |        +---> Local MiniLM Embeddings with Batch Heartbeats
-       |        +---> Batch Insert into PostgreSQL (pgvector)
+       |        +---> Memory File Cache / Concurrent Zipball Decompression (JSZip)
+       |        +---> Syntax Chunking (Tree-sitter AST with Pure-JS Fallback)
+       |        +---> OpenRouter Cloud Embeddings (text-embedding-3-small, 384-dim)
+       |        |     (with Batch Heartbeats & Local MiniLM-L6-v2 Fallback)
+       |        +---> Batch Insert into PostgreSQL (pgvector vector(384))
        |        v
        |     Response: { ok: true, stage: "knowledge", chunksReady: true } (~15s)
        |
@@ -781,11 +855,11 @@ Next.js Route Handler (/api/chat)
        |
        +---> Check Chat Rate Limit (assertChatRateLimit)
        |
-       +---> Generate Query Embedding (embedQuery with MiniLM-L6-v2)
+       +---> Generate Query Embedding (OpenRouter text-embedding-3-small / MiniLM fallback)
        |
        +---> PostgreSQL Vector Query (pgvector cosine distance <=>)
        |
-       +---> Retrieve Top-K Code Chunks
+       +---> Retrieve Top-K Code Chunks (Default: 8 chunks)
        |
        +---> Construct Grounded System Prompt
        |
@@ -801,16 +875,18 @@ SSE Stream to Client with Cited Sources
 
 ### Implemented Architectural Considerations
 - **Automated Staged Execution**: Decouples knowledge generation from AI health review, allowing each stage to comfortably complete within 15–20s on standard serverless tiers without risking 504 timeouts.
-- **Cloud Embeddings & Heartbeats**: Calls OpenRouter (`text-embedding-3-small`) for sub-500 ms 384-dim embeddings while dispatching batch heartbeats to keep container timestamps fresh. Local MiniLM (`@xenova/transformers`) is used as a fallback.
+- **Cloud Embeddings & Heartbeats**: Calls OpenRouter (`text-embedding-3-small`) for sub-500 ms 384-dim embeddings while dispatching batch heartbeats to keep container timestamps fresh. Local MiniLM (`@xenova/transformers`) is lazily loaded as a fallback.
+- **Resilient Native Addon Handling**: Tree-sitter C++ native bindings are loaded safely via dynamic import; if native compilation fails in serverless environments, the engine seamlessly falls back to pure-JavaScript syntax-aware chunking (`chunkSourceFileViaSyntax`).
+- **Concurrent In-Memory Decompression**: Uses `Promise.all` across non-binary entries in `jszip` to decompress codebases in parallel, slashing file extraction time from seconds to milliseconds.
 - **Mount-Once Pipeline Orchestration**: The client-side `AnalysisProgress` component fires `startAnalysisPipeline` exactly once on mount using a `stateRef` mirror and an empty `[]` trigger `useEffect`, eliminating stale-closure and React Strict Mode double-fire bugs that previously left projects stuck in `"queued"` state.
 - **In-Memory File Caching**: Avoids redundant archive streaming and file decompression between pipeline stages.
-- **Optimized LLM Prompt Sampling**: Limits prompt payload to 16 high-signal chunks with capped snippet lengths, reducing token volume by 50%+ and halving AI response latency.
+- **Optimized LLM Prompt Sampling**: Limits prompt payload to 16 high-signal chunks with capped snippet lengths (1,800 chars), reducing token volume by 50%+ and halving AI response latency.
 - **Connection Pooling**: Employs `pg.Pool` with `@prisma/adapter-pg` to reuse connections across server actions and route handlers.
 - **Batch Processing**: Chunks are processed in batches (16 for embeddings, 100 for database insertions) during repository indexing.
 - **Streaming Responses**: Uses Server-Sent Events (SSE) via the Vercel AI SDK for interactive token streaming.
 
 ### Potential Bottlenecks
-- Ingesting large repositories with hundreds of files requires sequential batch processing which takes multiple seconds to complete.
+- Ingesting massive repositories with hundreds of source files requires multiple embedding and database batches, which takes several seconds within serverless timeout margins.
 
 ---
 
@@ -829,11 +905,11 @@ SSE Stream to Client with Cited Sources
 
 ## 21 Challenges & Engineering Decisions
 
-1. **AST Parsing in Full-Stack Environment**: Tree-sitter integration preserves structural node boundaries (functions, classes) rather than splitting code by arbitrary character limits.
-2. **Cloud vs Local Embeddings**: OpenRouter `text-embedding-3-small` runs in ~300 ms on serverless containers, avoiding the EROFS read-only filesystem constraint that blocks `@xenova/transformers` ONNX model downloads in production. Local MiniLM remains available as a fallback for self-hosted deployments.
-3. **Stale-Closure Pipeline Bug (Fixed)**: The client-side `AnalysisProgress` trigger `useEffect` previously listed `startAnalysisPipeline` as a dependency; because that callback was recreated on every 1.5 s poll tick (its deps included `state.chunksReady` / `state.progressPercent`), and `startedRef.current` was already `true`, analysis never re-fired — leaving projects stuck in `"queued"` state forever. Fixed by moving to a mount-only `[]` dep array and a `stateRef` mirror so the callback always reads live state without being re-created.
-3. **Unified Relational & Vector Storage**: Leveraging `pgvector` inside PostgreSQL keeps chunk embeddings alongside relational project and user records without requiring a dedicated vector database service.
-4. **Serverless Limits & Resilient Pipeline Orchestration**: Serverless functions enforce strict 15s–60s timeouts. We addressed this by orchestrating a 2-stage automated pipeline (`stage=knowledge` -> `stage=report`) with active batch heartbeats, in-memory caching, and seamless auto-resumption.
+1. **AST Parsing in Serverless Environments**: Native C++ Node.js addons like `tree-sitter` can fail to load or segfault on minimal serverless Linux containers. We implemented dynamic lazy loading with a robust, pure-JavaScript declaration-based chunker fallback (`chunkSourceFileViaSyntax`) that preserves function, class, and export boundaries even without native binaries.
+2. **Cloud vs Local Embeddings**: OpenRouter `text-embedding-3-small` generates 384-dimensional vectors in ~300 ms on serverless containers, avoiding the `EROFS` read-only filesystem constraint that blocks `@xenova/transformers` ONNX model downloads in production. Local MiniLM remains dynamically importable as a fallback for self-hosted or offline environments.
+3. **Client-Side Stale-Closure Pipeline Bug (Fixed)**: The client-side `AnalysisProgress` trigger `useEffect` previously listed `startAnalysisPipeline` as a dependency; because that callback was recreated on every 1.5 s poll tick (its deps included `state.chunksReady` / `state.progressPercent`), and `startedRef.current` was already `true`, analysis never re-fired — leaving projects stuck in `"queued"` state. Fixed by moving to a mount-only `[]` dependency array and a `stateRef` mirror so the callback always reads live state without being re-created.
+4. **Unified Relational & Vector Storage**: Leveraging `pgvector` inside PostgreSQL keeps chunk embeddings alongside relational project and user records without requiring a dedicated external vector database service.
+5. **Serverless Limits & Resilient Pipeline Orchestration**: Serverless functions enforce strict 15s–60s timeouts. We addressed this by orchestrating a 2-stage automated pipeline (`stage=knowledge` -> `stage=report`) with active batch heartbeats, in-memory caching, concurrent archive decompression, and seamless auto-resumption.
 
 ---
 
