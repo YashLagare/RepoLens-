@@ -35,7 +35,8 @@ Engineering teams, technical leads, and code reviewers frequently spend hours na
 ---
 
 ```text
-<img width="1897" height="900" alt="image" src="https://github.com/user-attachments/assets/3c6bcbda-8209-4ef6-9c1a-c58ef8968ca4" />
+<img width="1897" height="900" alt="Screenshot 2026-11-28 110739" src="https://github.com/user-attachments/assets/ad4615df-d6b3-4cc1-a8ca-5b9fb8e5a4db" />
+
 
 ```
 
