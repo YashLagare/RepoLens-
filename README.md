@@ -35,7 +35,8 @@ Engineering teams, technical leads, and code reviewers frequently spend hours na
 ---
 
 ```text
-[INSERT_PROJECT_COVER_SCREENSHOT]
+<img width="1897" height="900" alt="image" src="https://github.com/user-attachments/assets/3c6bcbda-8209-4ef6-9c1a-c58ef8968ca4" />
+
 ```
 
 ---
